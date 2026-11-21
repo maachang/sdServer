@@ -41,6 +41,29 @@ def remove_small_components(rgba):
     return rgba
 
 
+# 端に接する塊のうち、白に近い画素(各チャンネルの最小値がこの値以上)がこの割合以上なら、背景の誤検出として透明にする
+EDGE_WHITE_MIN = 200
+EDGE_WHITE_RATIO = 0.5
+
+
+def remove_edge_white_components(rgba):
+    """画像の端に接し、ほぼ白い塊（クリーン出力の白背景の誤検出）を透明にする"""
+    mask = rgba[:, :, 3] > 16
+    labels, n = ndimage.label(mask, structure=np.ones((3, 3)))
+    if n == 0:
+        return rgba
+    border = np.unique(np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1])))
+    whitish = rgba[:, :, :3].min(axis=2) >= EDGE_WHITE_MIN
+    rgba = rgba.copy()
+    for lab in border:
+        if lab == 0:
+            continue
+        comp = labels == lab
+        if whitish[comp].mean() >= EDGE_WHITE_RATIO:
+            rgba[ndimage.binary_dilation(comp, iterations=2) & (labels != lab) & ~mask | comp, 3] = 0
+    return rgba
+
+
 def main():
     parser = argparse.ArgumentParser(description="BiRefNet background removal")
     parser.add_argument("input", help="Path to input image")
@@ -73,7 +96,11 @@ def main():
         out = out.crop((pad, pad, out.width - pad, out.height - pad))
 
     # 完全透明部の RGB を近傍の不透明色で埋める（縮小時に元の背景色が輪郭へ混ざるのを防ぐ）
-    out = Image.fromarray(bleed(remove_small_components(np.array(out.convert('RGBA')))))
+    arr = np.array(out.convert('RGBA'))
+    if pad > 0:
+        # クリーン出力（白背景）の場合のみ、端に接する白い塊（背景の誤検出）を除去
+        arr = remove_edge_white_components(arr)
+    out = Image.fromarray(bleed(remove_small_components(arr)))
     out.save(args.output, format='PNG')
 
 
