@@ -34,6 +34,23 @@ exports.handler = async function() {
             };
         }
 
+        // POST によるタイトル更新アクション（編集画面のタイトル単体保存）
+        if (action === 'updateTitle') {
+            const body = $request.body || {};
+            const id = parseInt(body.id, 10);
+            if (!id) {
+                $response.status(400);
+                return { success: false, error: 'IDが指定されていません' };
+            }
+            if (!imageModel.getImageById(id)) {
+                $response.status(404);
+                return { success: false, error: '画像が見つかりません' };
+            }
+            const title = Array.from(String(body.title || '').trim()).slice(0, 100).join('');
+            imageModel.setTitle(id, title);
+            return { success: true, data: imageModel.getImageById(id), message: 'タイトルを更新しました' };
+        }
+
         const result = imageModel.findImages({ keyword, groupTag, sortBy, limit, offset });
         const groupTags = imageModel.getGroupTags();
         return {

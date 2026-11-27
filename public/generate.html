@@ -449,6 +449,19 @@
                 </div>
             </div>
 
+            <!-- 画像タイトル（編集モードでは「保存」で単体保存、新規生成では画像保存時に一緒に登録） -->
+            <div class="form-group">
+                <div class="label-row" style="display: flex; align-items: center; justify-content: space-between;">
+                    <label for="titleInput">📝 タイトル (任意)</label>
+                    <span id="titleSaveStatus" style="font-size: 11px; color: #15803d; font-weight: normal;"></span>
+                </div>
+                <div style="display: flex; gap: 8px;">
+                    <input type="text" id="titleInput" maxlength="100" placeholder="例: 桜並木を歩く少女（空欄可）" style="flex: 1;" />
+                    <button type="button" id="aiTitleBtn" class="btn btn-secondary btn-xs" title="現在のプロンプトから、LLM設定のAIでタイトルを作成します（入力欄に反映。保存は別）" style="white-space: nowrap; font-size: 12px; padding: 6px 12px; font-weight: 600; background: #fdf2f8; color: #db2777; border-color: #f472b6;">✨ AIで作成</button>
+                    <button type="button" id="editTitleSaveBtn" class="btn btn-secondary btn-xs" style="display: none; white-space: nowrap; font-size: 12px; padding: 6px 12px; font-weight: 600;">保存</button>
+                </div>
+            </div>
+
             <div class="form-group">
                 <div class="label-row">
                     <label for="prompt">プロンプト (Prompt / 日本語入力可) <span style="color:red">*</span></label>
@@ -820,7 +833,8 @@
         usedGroupTagRow, usedGroupTagLabel,
         groupTagSelect, newGroupTagInput, editGroupTagSaveBtn, groupTagSaveStatus, groupTagHelpText,
         translatedPromptRow, translatedPromptLabel, elapsedTimer, saveStatusBar, saveStatusText, manualSaveBtn,
-        editAlert, pageModeBadge, keyBtn, keyOkBtn, unkeyBtn
+        editAlert, pageModeBadge, keyBtn, keyOkBtn, unkeyBtn,
+        titleInput, titleSaveStatus, editTitleSaveBtn, aiTitleBtn
     } = jhtml.refs(
         'translationOverlay', 'translationOverlayDesc', 'saveConfirmModal',
         'translationTimer',
@@ -835,7 +849,8 @@
         'usedGroupTagRow', 'usedGroupTagLabel',
         'groupTagSelect', 'newGroupTagInput', 'editGroupTagSaveBtn', 'groupTagSaveStatus', 'groupTagHelpText',
         'translatedPromptRow', 'translatedPromptLabel', 'elapsedTimer', 'saveStatusBar', 'saveStatusText', 'manualSaveBtn',
-        'editAlert', 'pageModeBadge', 'keyBtn', 'keyOkBtn', 'unkeyBtn'
+        'editAlert', 'pageModeBadge', 'keyBtn', 'keyOkBtn', 'unkeyBtn',
+        'titleInput', 'titleSaveStatus', 'editTitleSaveBtn', 'aiTitleBtn'
     );
 
     let translationTimerInterval = null;
@@ -1565,6 +1580,71 @@
         }
     }
 
+    // AI（LLM設定）でタイトル作成：現在のプロンプトを元に入力欄へ反映
+    jhtml.on('#aiTitleBtn', 'click', async () => {
+        const text = (promptInput?.value || '').trim();
+        if (!text) {
+            if (titleSaveStatus) {
+                titleSaveStatus.textContent = '❌ プロンプトを入力してください';
+                titleSaveStatus.style.color = '#dc2626';
+            }
+            return;
+        }
+        aiTitleBtn.disabled = true;
+        if (titleSaveStatus) {
+            titleSaveStatus.textContent = '✨ AIで作成中...';
+            titleSaveStatus.style.color = '#0284c7';
+        }
+        try {
+            const res = await jhtml.api.post('/api/titles?action=generate', { prompt: text });
+            if (!res.success) throw new Error(res.error || '作成に失敗しました');
+            if (titleInput) titleInput.value = res.title;
+            if (titleSaveStatus) {
+                titleSaveStatus.textContent = currentEditId ? '作成しました（「保存」で確定）' : '作成しました';
+                titleSaveStatus.style.color = '#15803d';
+            }
+        } catch (err) {
+            if (titleSaveStatus) {
+                titleSaveStatus.textContent = '❌ ' + err.message;
+                titleSaveStatus.style.color = '#dc2626';
+            }
+        } finally {
+            aiTitleBtn.disabled = false;
+        }
+    });
+
+    // 編集モードでのタイトル単体保存
+    jhtml.on('#editTitleSaveBtn', 'click', async () => {
+        const editId = currentEditId || (parentIdInput?.value ? parseInt(parentIdInput.value, 10) : null);
+        if (!editId) return;
+        const title = (titleInput?.value || '').trim();
+        editTitleSaveBtn.disabled = true;
+        if (titleSaveStatus) {
+            titleSaveStatus.textContent = '保存中...';
+            titleSaveStatus.style.color = '#0284c7';
+        }
+        try {
+            const res = await jhtml.api.post('/api/images?action=updateTitle', { id: editId, title });
+            if (!res.success) throw new Error(res.error || '保存に失敗しました');
+            const saved = res.data?.title || '';
+            if (titleInput) titleInput.value = saved;
+            if (pageModeBadge) {
+                pageModeBadge.textContent = saved ? `画像編集 #${editId}「${saved}」` : `画像編集 (元画像 #${editId})`;
+            }
+            if (titleSaveStatus) {
+                titleSaveStatus.textContent = '✅ 保存しました';
+                titleSaveStatus.style.color = '#15803d';
+            }
+        } catch (err) {
+            if (titleSaveStatus) {
+                titleSaveStatus.textContent = '❌ ' + err.message;
+                titleSaveStatus.style.color = '#dc2626';
+            }
+        } finally {
+            editTitleSaveBtn.disabled = false;
+        }
+    });
+
     // 編集モードでのグループタグ保存共通処理
     async function saveImageGroupTagInEditMode(tag, triggerEl) {
         const editId = currentEditId || (parentIdInput?.value ? parseInt(parentIdInput.value, 10) : null);
@@ -1717,6 +1797,9 @@
                 if (json.success && json.data) {
                     const item = json.data;
                     applyParams(item);
+                    // タイトル入力欄に反映（編集モードのみ単体保存ボタンを表示）
+                    if (titleInput) titleInput.value = item.title || '';
+                    if (editTitleSaveBtn) jhtml.show(editTitleSaveBtn, 'inline-block');
                     // タイトルがあれば編集モードのバッジに表示
                     if (item.title && pageModeBadge) {
                         pageModeBadge.textContent = `画像編集 #${currentEditId}「${item.title}」`;
@@ -1947,6 +2030,7 @@
         const payload = {
             id: currentEditId ? parseInt(currentEditId, 10) : null,
             base64Data: lastGeneratedData.base64Data,
+            title: (titleInput?.value || '').trim(),
             prompt: meta.prompt,
             negative_prompt: meta.negative_prompt,
             translated_prompt: meta.translated_prompt,
