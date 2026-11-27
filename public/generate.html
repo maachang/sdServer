@@ -1717,6 +1717,10 @@
                 if (json.success && json.data) {
                     const item = json.data;
                     applyParams(item);
+                    // タイトルがあれば編集モードのバッジに表示
+                    if (item.title && pageModeBadge) {
+                        pageModeBadge.textContent = `画像編集 #${currentEditId}「${item.title}」`;
+                    }
 
                     if (item.image_path) {
                         if (resultImage) {

@@ -30,6 +30,8 @@ exports.handler = async function() {
             // 編集モード：既存レコードを上書き更新
             const parsedId = parseInt(editId, 10);
             imageModel.updateImage(parsedId, {
+                // title 未指定時は既存タイトルを維持（updateImage 側で undefined は据え置き）
+                title: body.title,
                 prompt: body.prompt || '',
                 negative_prompt: body.negative_prompt || '',
                 translated_prompt: body.translated_prompt || '',
@@ -52,6 +54,7 @@ exports.handler = async function() {
         } else {
             // 新規作成モード：DBに新規レコード作成
             recordId = imageModel.createImage({
+                title: body.title || '',
                 prompt: body.prompt || '',
                 negative_prompt: body.negative_prompt || '',
                 translated_prompt: body.translated_prompt || '',

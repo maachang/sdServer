@@ -1,7 +1,7 @@
 -- 画像生成履歴・管理テーブル
 CREATE TABLE IF NOT EXISTS images (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT DEFAULT '',
+    title TEXT DEFAULT '', -- 画像タイトル（日本語20文字以内。空ならAI自動命名の対象）
     prompt TEXT NOT NULL,
     negative_prompt TEXT DEFAULT '',
     translated_prompt TEXT DEFAULT '',
