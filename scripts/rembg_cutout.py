@@ -64,6 +64,30 @@ def remove_edge_white_components(rgba):
     return rgba
 
 
+# 元画像で「ほぼ白」とみなす基準（各チャンネルの最小値がこの値以上）
+BORDER_WHITE_MIN = 235
+
+
+def remove_border_white_background(rgba, src_rgb):
+    """元画像で、画像の端から「ほぼ白」だけでつながっている領域を背景として透明にする（クリーン出力のみ）
+
+    モデルが白い背景を被写体と誤検出して不透明のまま残すことがある（画像263: 左上〜上辺・左辺の白）ため、
+    クリーン出力の前提（白い単色背景）を使って、モデルの出力に関係なく確実に取り除く。
+    端につながっていない白（被写体の内側の白い部分）は対象外。
+    """
+    whitish = src_rgb.min(axis=2) >= BORDER_WHITE_MIN
+    labels, n = ndimage.label(whitish)
+    if n == 0:
+        return rgba
+    border = np.unique(np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1])))
+    border = border[border != 0]
+    if border.size == 0:
+        return rgba
+    rgba = rgba.copy()
+    rgba[np.isin(labels, border), 3] = 0
+    return rgba
+
+
 def main():
     parser = argparse.ArgumentParser(description="BiRefNet background removal")
     parser.add_argument("input", help="Path to input image")
@@ -98,7 +122,9 @@ def main():
     # 完全透明部の RGB を近傍の不透明色で埋める（縮小時に元の背景色が輪郭へ混ざるのを防ぐ）
     arr = np.array(out.convert('RGBA'))
     if pad > 0:
-        # クリーン出力（白背景）の場合のみ、端に接する白い塊（背景の誤検出）を除去
+        # クリーン出力（白背景）の場合のみ、端につながる白い背景を確実に除去し、
+        # さらに端に接する白い塊（背景の誤検出）を除去
+        arr = remove_border_white_background(arr, np.array(src_img.convert('RGB')))
         arr = remove_edge_white_components(arr)
     out = Image.fromarray(bleed(remove_small_components(arr)))
     out.save(args.output, format='PNG')
