@@ -664,8 +664,11 @@
         sortBySelect.value = savedSortBy;
     }
 
+    // グループ絞り込みも、件数・並び順と同様に選択を保存して次回以降も引き継ぐ
+    const savedGroupTag = jhtml.storage.get('images_group_tag', '');
+
     let currentKeyword = '';
-    let currentGroupTag = '';
+    let currentGroupTag = savedGroupTag;
     let currentSortBy = savedSortBy;
 
     let latestGroupTags = [];
@@ -678,7 +681,8 @@
             return { name, count: gt.count || 0 };
         }).filter(gt => gt.name);
         if (!groupTagFilterSelect) return;
-        const selectedVal = groupTagFilterSelect.value;
+        // 選択状態は currentGroupTag（保存値を含む）を正とする。選択肢は動的に作り直すため select の現在値には頼らない
+        const selectedVal = currentGroupTag;
         let html = `
             <option value="" ${selectedVal === '' ? 'selected' : ''}>すべてのグループ</option>
             <option value="__empty__" ${selectedVal === '__empty__' ? 'selected' : ''}>未分類のみ</option>
@@ -698,9 +702,6 @@
         }
         if (sortBySelect && sortBySelect.value) {
             currentSortBy = sortBySelect.value;
-        }
-        if (groupTagFilterSelect) {
-            currentGroupTag = groupTagFilterSelect.value;
         }
 
         imageGrid.innerHTML = '';
@@ -726,6 +727,13 @@
 
             if (data.groupTags && Array.isArray(data.groupTags)) {
                 updateGroupTagFilterOptions(data.groupTags);
+                // 保存していたグループが削除・改名で存在しなくなった場合は「すべてのグループ」に戻して再取得
+                if (currentGroupTag && currentGroupTag !== '__empty__' && !latestGroupTags.some(gt => gt.name === currentGroupTag)) {
+                    currentGroupTag = '';
+                    jhtml.storage.set('images_group_tag', '');
+                    updateGroupTagFilterOptions(data.groupTags);
+                    return loadImages(0);
+                }
             }
 
             if (data.total === 0) {
@@ -963,6 +971,7 @@
     jhtml.on('#groupTagFilterSelect', 'change', (e) => {
         resetPageUrl();
         currentGroupTag = e.target.value;
+        jhtml.storage.set('images_group_tag', currentGroupTag);
         loadImages(0);
     });
 
