@@ -256,16 +256,19 @@ maachang の `*.mt.js` / `*.mt.html` (JHTML) / `filter.mt.js` 内では以下の
 ## 2. 複数 SD サーバー管理とモデル系統 (Model Architecture)
 
 - **設定ファイル**: `conf/sdServer.json`
-- **モデル系統 (`modelType`)**:
-  - `sd15` (**SD 1.5系**): Danbooruタグ、カンマ区切り単語、品質タグ（`masterpiece, best quality`）、ネガティブタグ（`worst quality, bad anatomy`）。AnyLoRA, Anything, Realistic Vision 等。
-  - `sdxl` (**SDXL系**): クオリティスコア（`score_9, score_8_up`）＋ 短いシチュエーション文のハイブリッド。Pony Diffusion XL, Animagine XL 等。
-  - `natural` (**自然言語型**): 主語・環境・照明・構図を詳細に記述した自然な英文段落。品質タグやネガティブタグは排除。FLUX, Qwen-Image, SD 3.5, DiT 等。
+- **モデル系統 (`modelType`)**: 定義は `lib/modelProfiles.js` が**唯一の定義元**（`conf/sdServer.json` には持たない。UI の選択肢・バッジは `/api/config` と `/api/sdServers` の `options.modelTypes` として配信）。系統を追加するときは `PROFILES` に 1 件足すだけでよい。
+  - `family`（プロンプトの書き方）: `sd15`（タグ羅列）/ `sdxl`（score タグ＋短文）/ `natural`（英文の情景描写。品質タグ・ネガティブタグは排除）。
+  - 系統一覧: `sd15` / `sdxl` / `natural`（汎用DiT・フォールバック）/ `flux` / `sd3` / `qwen-image` / `qwen-image-turbo` / `z-image-turbo` / `z-image-base`。旧名称 `qwen`・`dit`・`pony`・`animagine` は `modelProfiles.normalize()` で現行名に読み替える（表示時のみ。保存済み設定は書き換えない）。
+  - **ネガティブ非対応の系統**（`negativeSupported=false`: `flux` / `qwen-image-turbo` / `z-image-turbo`）: AI アシストはネガティブを出力せず、テーマのネガティブも付与せず、`/api/generate` も入力値を無視し、生成画面はネガティブ欄を無効化する。
+  - **出力言語の選択**（`promptLangs`。現状は `qwen-image` と `qwen-image-turbo` のみ `en` / `ja`）: AI アシストの出力を「英語に変換」または「日本語のまま」から選べる（生成画面に選択を表示。リクエストの `promptLang`）。日本語出力時、画像内に入れる文字は原文のまま引用符で囲むよう LLM に指示する。**日本語出力時はクリーン出力の環境描写の除外（`stripCleanEnvironmentText`）が英語パターンのため効かない**（LLM への指示のみ）。
+  - 系統ごとの `note`（モデル別のプロンプト指針）はシステムプロンプトに追記される。内容は公式・主要ガイドの要点（Z-Image: 自然文・ネガティブは Turbo で無効、Qwen-Image: 詳細な自然文・文字は引用符）に基づく草案で、実機で調整する。
+  - 自然言語型は文章が長いため、LLM の出力上限を 220 から 400 トークン（日本語出力は 640）に増やしている。
+- **パラメータ継承優先度**:
+  `リクエスト指定値` > `サーバー個別 defaults` > `系統 defaults`（`z-image-turbo` / `qwen-image-turbo`: 8 steps / CFG 1、`z-image-base`: 30 steps / CFG 4。他は未設定）> `共通 defaults` > `ハードコード規定値 (512x512, 20 steps, euler_a)`
 - **サーバーのグループ化 (`groupId`)**:
   - サーバー設定に任意の `groupId` を付けると、同じ `groupId` のサーバー群が生成画面の選択肢に「📦 グループ: xxx（N台）」として現れる（`serverId` は `group:xxx` 形式）。
   - 生成時は `sdClient.pickServer()` が、処理中タスク数（`acquireServer` / `releaseServer` でプロセス内管理）が最小のサーバーへ振り分け、同数なら最後の割り当てが最も古いものを選ぶ（全台ふさがりなら最小のものへ投入し SD 側キューで待機）。
-  - 同一グループは同一 `modelType` のみ（`saveServer` で検証）。履歴の `server_id` には実際に生成したサーバーを記録。AI アシスト・defaults 参照はグループの先頭メンバーを代表として使う。
-- **パラメータ継承優先度**:
-  `リクエスト指定値` > `サーバー個別 defaults` > `共通 defaults` > `ハードコード規定値 (512x512, 20 steps, euler_a)`
+  - 同一グループは同一 `modelType` を推奨。異なる場合も保存はでき、`saveServer` が警告（`warnings`）を返して画面にトースト表示する。履歴の `server_id` には実際に生成したサーバーを記録。AI アシスト・defaults 参照はグループの先頭メンバーを代表として使う。
 
 ## 3. 非同期タスク & タイムアウト完全回避アーキテクチャ
 
@@ -362,7 +365,7 @@ maachang の `*.mt.js` / `*.mt.html` (JHTML) / `filter.mt.js` 内では以下の
 |---|---|
 | `public/` | Web コンテンツ・動的スクリプト (`*.mt.js` / `*.html`) の配置先 |
 | `public/filter.mt.js` | 共通リクエストフィルター（認証・認可・共通前処理） |
-| `lib/` | プロジェクト固有モジュール (`imageModel.js`, `sdClient.js`, `translator.js`) |
+| `lib/` | プロジェクト固有モジュール (`imageModel.js`, `sdClient.js`, `translator.js`, `modelProfiles.js`) |
 | `conf/` | 設定 JSON (`sdServer.json`, `localLlm.json`, `server.json`, `env.json`) |
 | `data/` | SQLite3 DB ファイル (`sdServer.db`, `session.db`) の配置先 |
 | `schema/` | テーブルスキーマ定義 (`images.sql`) の保存・出力先 |

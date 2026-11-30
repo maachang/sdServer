@@ -355,11 +355,9 @@
 
             <div class="form-group">
                 <label for="serverModelType">モデル系統 (Model Architecture) <span style="color: red;">*</span></label>
-                <select id="serverModelType" required>
-                    <option value="sd15">🏷️ SD 1.5系 (タグ羅列型 / AnyLoRA・Realistic・Counterfeit等)</option>
-                    <option value="sdxl">⚡ SDXL系 (ハイブリッド型 / Pony・Animagine・SDXL等)</option>
-                    <option value="natural">🧠 自然言語型 (DiT / FLUX / Qwen-Image / SD3.5等)</option>
-                </select>
+                <!-- 選択肢は /api/sdServers の options.modelTypes（lib/modelProfiles.js）から動的に生成 -->
+                <select id="serverModelType" required></select>
+                <div id="serverModelTypeDesc" style="font-size: 11px; color: #6b7280; margin-top: 2px;"></div>
                 <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">
                     ※ AIアシスタントがこのモデル系統に合わせて最適なプロンプト形式（Danbooruタグ型・自然英文文章型など）を自動生成します。
                 </div>
@@ -374,7 +372,7 @@
             <div class="form-group">
                 <label for="serverGroupId">グループID（任意）</label>
                 <input type="text" id="serverGroupId" placeholder="例: qwen2.1-turbo" pattern="[a-zA-Z0-9_.\-]*" />
-                <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">※ 同じグループIDのサーバーは、生成画面で「グループ」として選択でき、処理中でないサーバーへ自動で振り分けます（同一グループは同じモデル系統のみ）</div>
+                <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">※ 同じグループIDのサーバーは、生成画面で「グループ」として選択でき、処理中でないサーバーへ自動で振り分けます（同一グループは同じモデル系統を推奨。異なっていても保存でき、警告が出ます）</div>
             </div>
 
             <div class="form-group">
@@ -528,11 +526,30 @@
             }
 
             serverConfig = json.data;
+            renderModelTypeOptions();
             await renderServers();
             renderDefaults();
         } catch (e) {
             showAlert('通信エラー: ' + e.message, true);
         }
+    }
+
+    // モデル系統の選択肢を API の options.modelTypes から生成し、選択中の系統の説明を表示する
+    function renderModelTypeOptions() {
+        const types = (serverConfig.options && serverConfig.options.modelTypes) || [];
+        const current = serverModelTypeSelect.value;
+        serverModelTypeSelect.innerHTML = types
+            .map(t => `<option value="${jhtml.escape(t.value)}">${jhtml.escape(t.label)}</option>`)
+            .join('');
+        if (current && types.some(t => t.value === current)) serverModelTypeSelect.value = current;
+        updateModelTypeDesc();
+    }
+
+    function updateModelTypeDesc() {
+        const types = (serverConfig && serverConfig.options && serverConfig.options.modelTypes) || [];
+        const t = types.find(x => x.value === serverModelTypeSelect.value);
+        const descEl = jhtml.$('serverModelTypeDesc');
+        if (descEl) descEl.textContent = t ? t.desc : '';
     }
 
     async function renderServers() {
@@ -561,11 +578,12 @@
             return;
         }
 
-        const typeBadgeMap = {
-            'sd15': '<span style="background: #e0e7ff; color: #3730a3; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600;">🏷️ SD 1.5系</span>',
-            'sdxl': '<span style="background: #fef3c7; color: #92400e; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600;">⚡ SDXL系</span>',
-            'natural': '<span style="background: #ede9fe; color: #5b21b6; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600;">🧠 自然言語型</span>'
-        };
+        // バッジは options.modelTypes（lib/modelProfiles.js）の badge / badgeColor から生成
+        const typeBadgeMap = {};
+        ((serverConfig.options && serverConfig.options.modelTypes) || []).forEach(t => {
+            const c = t.badgeColor || { bg: '#f1f5f9', fg: '#475569' };
+            typeBadgeMap[t.value] = `<span style="background: ${c.bg}; color: ${c.fg}; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600;">${jhtml.escape(t.badge)}</span>`;
+        });
 
         const serverHtmlList = await Promise.all(servers.map(srv => {
             const isActive = srv.id === activeId;
@@ -728,6 +746,8 @@
         'serverTimeoutSec', 'serverDesc', 'srvDefWidth', 'srvDefHeight', 'srvDefSteps', 'srvDefCfg', 'srvDefSampler',
         'addServerBtn', 'modalCloseBtn', 'modalCancelBtn', 'modalTestBtn'
     );
+
+    jhtml.on('#serverModelType', 'change', updateModelTypeDesc);
 
     jhtml.on('#serverEndpointSelect', 'change', (e) => {
         if (e.target.value === 'custom') {
@@ -897,6 +917,8 @@
             });
             if (json.success) {
                 showAlert(json.message || 'サーバーを保存しました');
+                // 保存はできたが注意が必要な点（グループ内のモデル系統の不一致など）は警告で知らせる
+                (json.warnings || []).forEach(w => showToast('⚠️ ' + w, 'warning'));
                 jhtml.hide(modal);
                 serverConfig = json.data;
                 renderServers();

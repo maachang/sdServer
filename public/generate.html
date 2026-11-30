@@ -474,12 +474,15 @@
                 <div id="promptTransNotice" style="font-size: 12px; color: #4b5563; margin-top: 4px; padding: 6px 10px; background: #f3f4f6; border-radius: 4px; display: none; word-break: break-all;"></div>
             </div>
 
-            <div class="form-group">
+            <div class="form-group" id="negativeGroup">
                 <div class="label-row">
                     <label for="negativePrompt">ネガティブプロンプト (Negative Prompt / 日本語入力可)</label>
                     <button type="button" class="btn-xs" id="translateNegBtn" title="入力した日本語の英語翻訳プレビューを確認します">🌐 翻訳プレビュー</button>
                 </div>
                 <textarea id="negativePrompt" placeholder="日本語・英語どちらでも入力可能（例: 低品質、崩れた手足 / worst quality, low quality, blurry）"></textarea>
+                <div id="negativeUnsupportedNote" style="display: none; font-size: 12px; color: #92400e; margin-top: 4px; padding: 6px 10px; background: #fef3c7; border-radius: 4px;">
+                    ※ このモデル系統ではネガティブプロンプトが効かないため、入力は無効です。除外したいものは、プロンプト側に肯定表現で書いてください（例: ブレを避けたい → 「sharp focus」）。
+                </div>
                 <div id="negTransNotice" style="font-size: 12px; color: #4b5563; margin-top: 4px; padding: 6px 10px; background: #f3f4f6; border-radius: 4px; display: none; word-break: break-all;"></div>
             </div>
 
@@ -491,6 +494,14 @@
                 </label>
                 <div style="font-size: 11px; color: #a21caf; margin-left: 24px; margin-top: 2px;">
                     ※ ONの場合、日本語入力から「アイテム単体」「構図タグ」「人物除外ネガティブ」等をSD向けに賢く補完して生成します。
+                </div>
+                <!-- 出力言語の選択（Qwen-Image など、日本語プロンプトに対応した系統のみ表示） -->
+                <div id="promptLangGroup" style="display: none; margin: 8px 0 0 24px;">
+                    <label for="promptLang" style="font-size: 12px; font-weight: 600; color: #86198f; margin-bottom: 2px;">AIアシストの出力言語</label>
+                    <select id="promptLang" style="max-width: 320px;">
+                        <option value="en">🇬🇧 英語に変換して最適化</option>
+                        <option value="ja">🇯🇵 日本語のまま最適化（画像内の日本語にも対応）</option>
+                    </select>
                 </div>
             </div>
 
@@ -792,6 +803,8 @@
     let timerInterval = null;
     let serverDefaults = null;
     let currentServers = [];
+    // モデル系統の定義（/api/config の options.modelTypes = lib/modelProfiles.js）。value → 定義
+    let modelTypeMap = {};
     let availableThemes = [
         { id: 'none', name: '指定なし (通常)', icon: '✨', description: 'テーマ修飾を行わずに入力プロンプト通りに生成します' },
         { id: 'cute', name: 'かわいい (Kawaii / Pop)', icon: '🎀', description: 'パステルカラー、柔らかい光、愛らしくキュートな雰囲気', prefix: 'masterpiece, best quality, pastel colors, soft lighting, cute, adorable, pop art style', suffix: 'vibrant colors, clean lines' },
@@ -827,6 +840,7 @@
         resolutionPreset: resSelect, sampler: samplerSelect,
         width: widthInput, height: heightInput, steps: stepsInput, cfgScale: cfgScaleInput, seed: seedInput,
         prompt: promptInput, negativePrompt: negativePromptInput, promptAssistCheck, cleanOutputCheck, parentId: parentIdInput,
+        promptLang: promptLangSelect, promptLangGroup, negativeGroup, negativeUnsupportedNote,
         assistPromptBtn, promptTransNotice, negTransNotice, translatePromptBtn, translateNegBtn,
         submitBtn, cancelBtn, errorBox, loadingIndicator, emptyPreview, resultImage, resultActions, downloadBtn,
         resultMeta, spentTimeLabel, usedSeedLabel, usedServerRow, usedServerLabel, usedThemeRow, usedThemeLabel,
@@ -843,6 +857,7 @@
         'resolutionPreset', 'sampler',
         'width', 'height', 'steps', 'cfgScale', 'seed',
         'prompt', 'negativePrompt', 'promptAssistCheck', 'cleanOutputCheck', 'parentId',
+        'promptLang', 'promptLangGroup', 'negativeGroup', 'negativeUnsupportedNote',
         'assistPromptBtn', 'promptTransNotice', 'negTransNotice', 'translatePromptBtn', 'translateNegBtn',
         'submitBtn', 'cancelBtn', 'errorBox', 'loadingIndicator', 'emptyPreview', 'resultImage', 'resultActions', 'downloadBtn',
         'resultMeta', 'spentTimeLabel', 'usedSeedLabel', 'usedServerRow', 'usedServerLabel', 'usedThemeRow', 'usedThemeLabel',
@@ -1069,11 +1084,40 @@
         return currentServers.find(s => s.id === id);
     }
 
+    // 選択中サーバーのモデル系統定義（未登録の系統は null）
+    function getCurrentModelType() {
+        const srv = findServerOrGroup(sdServerSelect?.value) || currentServers[0];
+        return srv ? (modelTypeMap[srv.modelType || 'sd15'] || null) : null;
+    }
+
+    // モデル系統に応じて UI を切り替える（ネガティブ欄の無効化 / AIアシストの出力言語選択）
+    function applyModelTypeUI() {
+        const mt = getCurrentModelType();
+        const negOk = !mt || mt.negativeSupported !== false;
+        if (negativePromptInput) negativePromptInput.disabled = !negOk;
+        if (negativeUnsupportedNote) jhtml[negOk ? 'hide' : 'show'](negativeUnsupportedNote);
+        if (translateNegBtn) translateNegBtn.disabled = !negOk;
+        const langs = (mt && mt.promptLangs) || ['en'];
+        if (promptLangGroup) jhtml[langs.length > 1 ? 'show' : 'hide'](promptLangGroup);
+        // 選択肢にない言語が選ばれたままにならないよう先頭（既定）へ戻す
+        if (promptLangSelect && !langs.includes(promptLangSelect.value)) promptLangSelect.value = langs[0];
+    }
+
+    // AIアシストの出力言語（選択肢が複数ある系統のみ ja になりうる）
+    function getPromptLang() {
+        const mt = getCurrentModelType();
+        const langs = (mt && mt.promptLangs) || ['en'];
+        const v = promptLangSelect?.value || 'en';
+        return langs.includes(v) ? v : 'en';
+    }
+
     // 選択中サーバーのdefaults（または共通デフォルト）を適用
+    // 継承順: サーバー個別 defaults > 系統 defaults > 共通 defaults
     function applyDefaultParams(clearPrompt = false) {
         const currentServerId = sdServerSelect?.value;
         const currentServer = findServerOrGroup(currentServerId) || currentServers[0];
-        const srvDefs = currentServer?.defaults || {};
+        const typeDefs = (currentServer && modelTypeMap[currentServer.modelType || 'sd15']?.defaults) || {};
+        const srvDefs = { ...typeDefs, ...(currentServer?.defaults || {}) };
         const defs = serverDefaults || {};
 
         if (clearPrompt) {
@@ -1188,18 +1232,18 @@
                 negative_prompt: negEl ? negEl.value.trim() : '',
                 serverId: selectedServerId,
                 theme: selectedTheme,
+                promptLang: getPromptLang(),
                 clean_output: !!cleanOutputCheck?.checked
             });
             if (json.success && json.prompt) {
                 const optimizedPrompt = json.prompt;
                 const optimizedNeg = json.negative_prompt || '';
 
-                const typeTitleMap = {
-                    'natural': '🧠 自然言語型モデル向け (文章・情景描写スタイル)',
-                    'sdxl': '⚡ SDXL系モデル向け (クオリティスコア・情景複合スタイル)',
-                    'sd15': '🏷️ SD 1.5系モデル向け (Danbooruタグ羅列スタイル)'
-                };
-                const modelTypeLabel = typeTitleMap[json.modelType] || '✨ AI最適化プレビュー';
+                // 系統名は options.modelTypes の badge から生成（日本語出力時は明記）
+                const mtDef = modelTypeMap[json.modelType];
+                const langNote = (mtDef && mtDef.promptLangs && mtDef.promptLangs.length > 1)
+                    ? (json.promptLang === 'ja' ? '・日本語出力' : '・英語出力') : '';
+                const modelTypeLabel = mtDef ? `${mtDef.badge} 向け${langNote}` : '✨ AI最適化プレビュー';
                 const themeItem = availableThemes.find(t => t.id === selectedTheme);
                 const themeBadgeHtml = (themeItem && themeItem.id !== 'none') ? `<span style="font-size: 11px; font-weight: 600; background: #e0e7ff; color: #3730a3; padding: 2px 6px; border-radius: 4px; border: 1px solid #c7d2fe; margin-left: 6px;">${themeItem.icon || '🎨'} ${jhtml.escape(themeItem.name)}</span>` : '';
 
@@ -1373,16 +1417,16 @@
             const opts = data.options || {};
             const defs = data.defaults || {};
             serverDefaults = defs;
+            modelTypeMap = {};
+            (opts.modelTypes || []).forEach(t => { modelTypeMap[t.value] = t; });
 
             // SDサーバー一覧の生成
             currentServers = data.servers || [];
 
             if (currentServers.length > 0 && sdServerSelect) {
-                const typeLabels = {
-                    'sd15': '🏷️ SD 1.5系',
-                    'sdxl': '⚡ SDXL系',
-                    'natural': '🧠 自然言語型'
-                };
+                // 系統ラベルは options.modelTypes の badge から生成
+                const typeLabels = {};
+                Object.keys(modelTypeMap).forEach(k => { typeLabels[k] = modelTypeMap[k].badge; });
                 const serverList = currentServers.map(s => {
                     const mType = s.modelType || 'sd15';
                     return {
@@ -1441,6 +1485,7 @@
                         }
                         if (sdServerDesc) sdServerDesc.textContent = desc;
                         jhtml.storage.set('sd_server_id', sel.value);
+                        applyModelTypeUI();
 
                         if (autoApplyDefaults && srv) {
                             applyDefaultParams(false);
@@ -1865,6 +1910,7 @@
                         const sel = srvSelect.options[srvSelect.selectedIndex];
                         if (sdServerEndpointBadge && sel) sdServerEndpointBadge.textContent = sel.dataset.url || '';
                         if (sdServerDesc && sel) sdServerDesc.textContent = sel.dataset.desc || '';
+                        applyModelTypeUI();
                     }
 
                     // 右ペインメタ情報欄の表示
@@ -2237,6 +2283,7 @@
             negative_prompt: (fData.negativePrompt || '').trim(),
             promptMode: isAssist ? 'assist' : 'direct',
             promptAssist: isAssist,
+            promptLang: getPromptLang(),
             theme: selectedTheme,
             group_tag: groupTag,
             clean_output: !!fData.cleanOutputCheck,

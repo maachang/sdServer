@@ -26,6 +26,7 @@ exports.handler = async function() {
     const sdClient = $loadLib('sdClient.js');
     const imageModel = $loadLib('imageModel.js');
     const translator = $loadLib('translator.js');
+    const modelProfiles = $loadLib('modelProfiles.js');
 
     const method = $request.method;
     let body = $request.body || {};
@@ -114,6 +115,8 @@ exports.handler = async function() {
     const params = checkResult.data;
     const autoSave = body.autoSave === true;
     const promptMode = body.promptMode || (body.promptAssist ? 'assist' : 'direct');
+    // AI アシストの出力言語 ('en' | 'ja')。系統が対応しない言語は translator 側で英語扱い
+    const promptLang = body.promptLang === 'ja' ? 'ja' : 'en';
     const userPrompt = params.prompt;
     const userNegativePrompt = params.negative_prompt || '';
     const theme = params.theme || body.theme || body.themeId || '';
@@ -148,9 +151,13 @@ exports.handler = async function() {
             let effectivePrompt = userPrompt;
             let effectiveNegativePrompt = userNegativePrompt;
             const modelType = targetServer ? (targetServer.modelType || 'sd15') : 'sd15';
+            // ネガティブが効かない系統（FLUX / Z-Image Turbo 等）は、入力されていても使わない
+            if (modelProfiles && !modelProfiles.get(modelType).negativeSupported) {
+                effectiveNegativePrompt = '';
+            }
             
             if (promptMode === 'assist' && translator && translator.assistPrompt) {
-                const assistResult = await translator.assistPrompt(userPrompt, userNegativePrompt, modelType, theme, cleanOutput);
+                const assistResult = await translator.assistPrompt(userPrompt, userNegativePrompt, modelType, theme, cleanOutput, promptLang);
                 if (assistResult.prompt) {
                     translatedPrompt = assistResult.prompt;
                     effectivePrompt = assistResult.prompt;

@@ -37,7 +37,8 @@ exports.handler = async function() {
             sampler_name: 'euler_a',
             seed: -1
         },
-        options: conf.options || {},
+        // モデル系統の一覧は lib/modelProfiles.js が唯一の定義元
+        options: { ...(conf.options || {}), modelTypes: $loadLib('modelProfiles.js').list() },
         groupTags: groupTags,
         llm: {
             activeModel: llmConf.activeModel || 'onnx-community/Qwen2.5-1.5B-Instruct',

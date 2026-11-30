@@ -44,6 +44,7 @@ exports.handler = async function() {
                 return {
                     success: true,
                     data: result,
+                    warnings: result.warnings || [],
                     message: `SD サーバー [${body.name}] を保存しました`
                 };
             }
