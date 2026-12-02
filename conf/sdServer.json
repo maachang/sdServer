@@ -1,26 +1,28 @@
 {
-  "activeServer": "server-1310",
+  "activeServer": "server-1310-copy",
   "servers": [
     {
       "id": "z-image",
-      "name": "gpt2.1 turbo(229)",
-      "modelType": "natural",
+      "name": "z-image(229)",
+      "modelType": "z-image-turbo",
       "baseUrl": "http://192.168.0.229:8080",
       "endpoint": "/sdapi/v1/txt2img",
       "timeoutMs": 600000,
-      "description": "gpt2.1_turboで実施",
-      "groupId": "gpt2.1_turbo",
+      "description": "z-image_turboで実施",
+      "enabled": true,
+      "groupId": "z-image",
       "defaults": {
         "width": 512,
         "height": 512,
         "steps": 8,
-        "cfg_scale": 1
+        "cfg_scale": 1,
+        "sampler_name": "euler"
       }
     },
     {
       "id": "server-1310",
       "name": "gpt2.1 turbo(233)",
-      "modelType": "natural",
+      "modelType": "qwen-image-turbo",
       "baseUrl": "http://192.168.0.233:8080",
       "endpoint": "/sdapi/v1/txt2img",
       "timeoutMs": 600000,
@@ -31,12 +33,13 @@
         "height": 512,
         "steps": 8,
         "cfg_scale": 1
-      }
+      },
+      "enabled": false
     },
     {
       "id": "server-1983",
       "name": "gpt2.1 turbo(232)",
-      "modelType": "natural",
+      "modelType": "qwen-image-turbo",
       "baseUrl": "http://192.168.0.232:8080",
       "endpoint": "/sdapi/v1/txt2img",
       "timeoutMs": 600000,
@@ -45,12 +48,13 @@
       "defaults": {
         "steps": 8,
         "cfg_scale": 1
-      }
+      },
+      "enabled": false
     },
     {
       "id": "server-7090",
       "name": "gpt2.1 turbo(228)",
-      "modelType": "natural",
+      "modelType": "qwen-image-turbo",
       "baseUrl": "http://192.168.0.228:8080",
       "endpoint": "/sdapi/v1/txt2img",
       "timeoutMs": 600000,
@@ -59,6 +63,94 @@
       "defaults": {
         "steps": 8,
         "cfg_scale": 1
+      },
+      "enabled": false
+    },
+    {
+      "id": "server-4786",
+      "name": "gpt2.1 turbo(229)",
+      "modelType": "qwen-image-turbo",
+      "baseUrl": "http://192.168.0.233:8080",
+      "endpoint": "/sdapi/v1/txt2img",
+      "timeoutMs": 600000,
+      "description": "",
+      "enabled": false,
+      "groupId": "gpt2.1_turbo",
+      "defaults": {
+        "width": 512,
+        "height": 512,
+        "steps": 8,
+        "cfg_scale": 1
+      }
+    },
+    {
+      "id": "server-1310-copy",
+      "name": "z-image(233)",
+      "modelType": "z-image-turbo",
+      "baseUrl": "http://192.168.0.233:8080",
+      "endpoint": "/sdapi/v1/txt2img",
+      "timeoutMs": 600000,
+      "description": "gpt2.1",
+      "enabled": true,
+      "groupId": "z-image",
+      "defaults": {
+        "width": 512,
+        "height": 512,
+        "steps": 8,
+        "cfg_scale": 1,
+        "sampler_name": "euler"
+      }
+    },
+    {
+      "id": "server-1983-copy",
+      "name": "z-image(232)",
+      "modelType": "z-image-turbo",
+      "baseUrl": "http://192.168.0.232:8080",
+      "endpoint": "/sdapi/v1/txt2img",
+      "timeoutMs": 600000,
+      "description": "z-image",
+      "enabled": true,
+      "groupId": "z-image",
+      "defaults": {
+        "steps": 8,
+        "cfg_scale": 1,
+        "sampler_name": "euler"
+      }
+    },
+    {
+      "id": "server-4786-copy",
+      "name": "z-image(228)",
+      "modelType": "z-image-turbo",
+      "baseUrl": "http://192.168.0.228:8080",
+      "endpoint": "/sdapi/v1/txt2img",
+      "timeoutMs": 600000,
+      "description": "",
+      "enabled": true,
+      "groupId": "z-image",
+      "defaults": {
+        "width": 512,
+        "height": 512,
+        "steps": 8,
+        "cfg_scale": 1,
+        "sampler_name": "euler"
+      }
+    },
+    {
+      "id": "server-1310-copy-copy",
+      "name": "z-image(231)",
+      "modelType": "z-image-turbo",
+      "baseUrl": "http://192.168.0.231:8080",
+      "endpoint": "/sdapi/v1/txt2img",
+      "timeoutMs": 600000,
+      "description": "z-image",
+      "enabled": true,
+      "groupId": "z-image",
+      "defaults": {
+        "width": 512,
+        "height": 512,
+        "steps": 8,
+        "cfg_scale": 1,
+        "sampler_name": "euler"
       }
     }
   ],
@@ -75,6 +167,11 @@
   },
   "options": {
     "resolutions": [
+      {
+        "width": 128,
+        "height": 128,
+        "label": "128 x 128 (アイコン・極小)"
+      },
       {
         "width": 256,
         "height": 256,
@@ -94,6 +191,11 @@
         "width": 768,
         "height": 512,
         "label": "768 x 512 (横長)"
+      },
+      {
+        "width": 1024,
+        "height": 576,
+        "label": "1024 x 576 (ワイド 16:9)"
       },
       {
         "width": 768,
@@ -162,11 +264,6 @@
       },
       {
         "id": "anime",
-      {
-        "width": 128,
-        "height": 128,
-        "label": "128 x 128 (アイコン・極小)"
-      },
         "name": "アニメ・イラスト (Anime Art)",
         "icon": "🌸",
         "description": "鮮やかなアニメ調イラスト・セル画シェーディング",
@@ -187,11 +284,6 @@
         "id": "dark_fantasy",
         "name": "ダークファンタジー (Dark Fantasy)",
         "icon": "🔮",
-      {
-        "width": 1024,
-        "height": 576,
-        "label": "1024 x 576 (ワイド 16:9)"
-      },
         "description": "ゴシック調、禍々しく重厚な神秘的世界観",
         "promptPrefix": "dark fantasy art, gothic atmosphere, ",
         "promptSuffix": ", moody dramatic lighting, ominous mist, ethereal glow, intricate ornate details, epic cinematic composition",
