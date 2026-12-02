@@ -141,12 +141,17 @@
 
         .server-actions {
             display: flex;
-            align-items: center;
-            justify-content: space-between;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 6px;
             border-top: 1px solid #e5e7eb;
             padding-top: 12px;
             margin-top: auto;
-            gap: 8px;
+        }
+        .server-actions-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
         }
 
         .badge-active {
@@ -490,14 +495,14 @@
         </div>
 
         <div class="server-actions">
-            <div>
+            <div class="server-actions-row">
                 <button type="button" class="btn btn-secondary btn-xs test-btn" data-id="${id}">⚡ 接続テスト</button>
-            </div>
-            <div style="display: flex; gap: 6px;">
                 <button type="button" class="btn btn-secondary btn-xs toggle-enabled-btn" data-id="${id}" data-enabled="<%= enabled ? '1' : '0' %>"><%= enabled ? '⏸ 非アクティブにする' : '▶ アクティブにする' %></button>
                 <% if (!isActive && enabled) { %>
                     <button type="button" class="btn btn-success btn-xs set-active-btn" data-id="${id}">★ デフォルトに設定</button>
                 <% } %>
+            </div>
+            <div class="server-actions-row">
                 <button type="button" class="btn btn-secondary btn-xs copy-btn" data-id="${id}">📋 コピー</button>
                 <button type="button" class="btn btn-secondary btn-xs edit-btn" data-id="${id}">✏️ 編集</button>
                 <button type="button" class="btn btn-outline-danger btn-xs delete-btn" data-id="${id}">🗑️</button>
