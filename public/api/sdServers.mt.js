@@ -34,6 +34,21 @@ exports.handler = async function() {
                 };
             }
 
+            // サーバーの有効 / 無効（アクティブ / 非アクティブ）切り替え
+            if (action === 'setEnabled') {
+                const serverId = body.serverId || body.id;
+                if (!serverId || typeof body.enabled !== 'boolean') {
+                    $response.status(400);
+                    return { success: false, error: 'serverId と enabled(boolean) が必要です' };
+                }
+                const result = sdClient.setServerEnabled(serverId, body.enabled);
+                return {
+                    success: true,
+                    data: result,
+                    message: `SD サーバー [${serverId}] を${body.enabled ? '有効' : '無効'}にしました`
+                };
+            }
+
             // サーバー追加 / 更新
             if (action === 'saveServer' || action === 'add' || action === 'edit') {
                 if (!body.name || !body.baseUrl) {

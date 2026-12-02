@@ -458,7 +458,7 @@
 
 <!-- JHTML サーバーアイテムテンプレート -->
 <script type="text/jhtml" id="tpl-server-item">
-    <div class="server-item <%= isActive ? 'is-active' : '' %>">
+    <div class="server-item <%= isActive ? 'is-active' : '' %>" style="<%= enabled ? '' : 'opacity: 0.55;' %>">
         <div>
             <div class="server-header">
                 <div class="server-name">
@@ -466,6 +466,9 @@
                     <%- typeBadgeHtml %>
                     <% if (isActive) { %>
                         <span class="badge-active">デフォルト</span>
+                    <% } %>
+                    <% if (!enabled) { %>
+                        <span style="background: #e5e7eb; color: #6b7280; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600;">⏸ 非アクティブ</span>
                     <% } %>
                 </div>
                 <span class="badge-endpoint">${endpoint || '/sdapi/v1/txt2img'}</span>
@@ -491,9 +494,11 @@
                 <button type="button" class="btn btn-secondary btn-xs test-btn" data-id="${id}">⚡ 接続テスト</button>
             </div>
             <div style="display: flex; gap: 6px;">
-                <% if (!isActive) { %>
+                <button type="button" class="btn btn-secondary btn-xs toggle-enabled-btn" data-id="${id}" data-enabled="<%= enabled ? '1' : '0' %>"><%= enabled ? '⏸ 非アクティブにする' : '▶ アクティブにする' %></button>
+                <% if (!isActive && enabled) { %>
                     <button type="button" class="btn btn-success btn-xs set-active-btn" data-id="${id}">★ デフォルトに設定</button>
                 <% } %>
+                <button type="button" class="btn btn-secondary btn-xs copy-btn" data-id="${id}">📋 コピー</button>
                 <button type="button" class="btn btn-secondary btn-xs edit-btn" data-id="${id}">✏️ 編集</button>
                 <button type="button" class="btn btn-outline-danger btn-xs delete-btn" data-id="${id}">🗑️</button>
             </div>
@@ -608,6 +613,7 @@
                 ...srv,
                 groupId: srv.groupId || '',
                 isActive,
+                enabled: srv.enabled !== false,
                 timeoutSec,
                 defaultsHtml,
                 typeBadgeHtml
@@ -624,6 +630,10 @@
 
         if (target.classList.contains('set-active-btn')) {
             setActive(id);
+        } else if (target.classList.contains('toggle-enabled-btn')) {
+            setEnabled(id, target.dataset.enabled !== '1');
+        } else if (target.classList.contains('copy-btn')) {
+            openCopyModal(id);
         } else if (target.classList.contains('edit-btn')) {
             openEditModal(id);
         } else if (target.classList.contains('delete-btn')) {
@@ -650,6 +660,22 @@
             if (json.success) {
                 showAlert(json.message || 'デフォルトサーバーを変更しました');
                 jhtml.storage.set('sd_server_id', serverId);
+                serverConfig = json.data;
+                renderServers();
+            } else {
+                showAlert(json.error || '変更に失敗しました', true);
+            }
+        } catch (e) {
+            showAlert('通信エラー: ' + e.message, true);
+        }
+    }
+
+    // サーバーの有効（アクティブ）/ 無効（非アクティブ）切り替え
+    async function setEnabled(serverId, enabled) {
+        try {
+            const json = await jhtml.api.post('/api/sdServers', { action: 'setEnabled', serverId, enabled });
+            if (json.success) {
+                showAlert(json.message || '変更しました');
                 serverConfig = json.data;
                 renderServers();
             } else {
@@ -785,6 +811,25 @@
         jhtml.hide(modalTestResult);
         jhtml.show(modal, 'flex');
     });
+
+    // 既存サーバーの内容を元に、新規サーバーとして追加するモーダルを開く（識別IDと表示名だけ変える）
+    function openCopyModal(serverId) {
+        const srv = (serverConfig.servers || []).find(s => s.id === serverId);
+        if (!srv) return;
+        openEditModal(serverId);
+
+        const ids = new Set((serverConfig.servers || []).map(s => s.id));
+        let newId = `${srv.id}-copy`;
+        for (let i = 2; ids.has(newId); i++) newId = `${srv.id}-copy${i}`;
+
+        modalTitle.textContent = 'SD サーバーのコピー（新規追加）';
+        formIsEdit.value = '0';
+        serverIdInput.readOnly = false;
+        jhtml.form.fill('#serverForm', {
+            serverId: newId,
+            serverName: `${srv.name || srv.id} (コピー)`
+        });
+    }
 
     function openEditModal(serverId) {
         const srv = (serverConfig.servers || []).find(s => s.id === serverId);
