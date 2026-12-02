@@ -162,6 +162,11 @@
       },
       {
         "id": "anime",
+      {
+        "width": 128,
+        "height": 128,
+        "label": "128 x 128 (アイコン・極小)"
+      },
         "name": "アニメ・イラスト (Anime Art)",
         "icon": "🌸",
         "description": "鮮やかなアニメ調イラスト・セル画シェーディング",
@@ -182,6 +187,11 @@
         "id": "dark_fantasy",
         "name": "ダークファンタジー (Dark Fantasy)",
         "icon": "🔮",
+      {
+        "width": 1024,
+        "height": 576,
+        "label": "1024 x 576 (ワイド 16:9)"
+      },
         "description": "ゴシック調、禍々しく重厚な神秘的世界観",
         "promptPrefix": "dark fantasy art, gothic atmosphere, ",
         "promptSuffix": ", moody dramatic lighting, ominous mist, ethereal glow, intricate ornate details, epic cinematic composition",
