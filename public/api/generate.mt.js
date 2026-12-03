@@ -56,7 +56,16 @@ exports.handler = async function() {
                 }
             }
         }
-        return { success: true, message: 'キャンセル処理を実行しました' };
+        // SD 側でジョブが開始済み（サンプリング中の可能性）なら、サーバー側は完了まで処理を続ける
+        const cancelled = taskId ? global.__sdTasks.get(taskId) : null;
+        const serverContinues = !!(cancelled && cancelled.jobStarted);
+        return {
+            success: true,
+            serverContinues: serverContinues,
+            message: serverContinues
+                ? 'キャンセルしました。SD サーバー側は生成が完了するまで処理を続けます（結果は破棄されます）'
+                : 'キャンセル処理を実行しました'
+        };
     }
 
     // GET /api/generate?taskId=... (ステータス確認)
@@ -137,6 +146,7 @@ exports.handler = async function() {
         startTime: Date.now(),
         serverBaseUrl: targetServer ? targetServer.baseUrl : null,
         abortController,
+        jobStarted: false,
         result: null,
         error: null
     };
@@ -145,6 +155,8 @@ exports.handler = async function() {
 
     // バックグラウンドで非同期生成を実行
     (async () => {
+        // 中断後も SD 側のジョブが終わるまでサーバーを「処理中」扱いにするため、解放を遅らせる場合は true にする
+        let deferRelease = false;
         try {
             let translatedPrompt = '';
             let translatedNegativePrompt = '';
@@ -203,10 +215,15 @@ exports.handler = async function() {
                 ...params,
                 serverId: targetServer.id,
                 prompt: effectivePrompt,
-                negative_prompt: effectiveNegativePrompt
+                negative_prompt: effectiveNegativePrompt,
+                onJobCreated: () => { task.jobStarted = true; }
             };
 
             const genResult = await sdClient.generate(sdParams, abortController.signal);
+            // 生成完了と同時にキャンセルされていた場合は、結果を保存せず破棄する
+            if (task.status !== 'running') {
+                return;
+            }
             const durationMs = Date.now() - task.startTime;
             const finalSeed = genResult.seed !== undefined ? genResult.seed : params.seed;
 
@@ -276,10 +293,24 @@ exports.handler = async function() {
                 }
             };
         } catch (err) {
-            task.status = 'failed';
-            task.error = err.message || '画像生成に失敗しました';
+            // キャンセル済みタスクの状態・メッセージは上書きしない（結果は破棄）
+            if (task.status === 'running') {
+                task.status = 'failed';
+                task.error = err.message || '画像生成に失敗しました';
+            }
+            // 中断されたジョブが SD 側で終わるまでは、サーバーをふさがり扱いのままにする
+            if (err && err.drain) {
+                deferRelease = true;
+                err.drain.then((reason) => {
+                    console.log(`[generate.mt.js] Aborted job ended (${reason}). Release server: ${targetServer.id}`);
+                }).finally(() => {
+                    sdClient.releaseServer(targetServer.id);
+                });
+            }
         } finally {
-            sdClient.releaseServer(targetServer.id);
+            if (!deferRelease) {
+                sdClient.releaseServer(targetServer.id);
+            }
         }
     })();
 

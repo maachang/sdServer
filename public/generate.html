@@ -1976,9 +1976,11 @@
         const taskIdToCancel = currentTaskId;
         currentTaskId = null;
 
+        let serverContinues = false;
         if (taskIdToCancel) {
             try {
-                await jhtml.api.post('/api/generate', { action: 'cancel', taskId: taskIdToCancel });
+                const cancelRes = await jhtml.api.post('/api/generate', { action: 'cancel', taskId: taskIdToCancel });
+                serverContinues = !!(cancelRes && cancelRes.serverContinues);
             } catch (e) {}
         }
 
@@ -1992,7 +1994,9 @@
         if (cancelBtn) jhtml.hide(cancelBtn);
         
         if (errorBox) {
-            errorBox.textContent = '🛑 画像生成をキャンセルしました';
+            errorBox.textContent = serverContinues
+                ? '🛑 画像生成をキャンセルしました（SD サーバー側は生成が完了するまで処理を続けます。結果は破棄されます）'
+                : '🛑 画像生成をキャンセルしました';
             jhtml.show(errorBox);
         }
         if (emptyPreview) jhtml.show(emptyPreview);
