@@ -136,7 +136,9 @@ exports.handler = async function() {
     const newTaskId = `task_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const abortController = new AbortController();
     // グループ指定の場合は、処理中タスク数が最小のサーバーに振り分ける
-    const targetServer = sdClient.pickServer(body.serverId || body.server_id);
+    // 画面で選ばれたサーバー選択肢（単体 ID または group:xxx）。履歴に保存して再編集時に復元する
+    const selectedServerId = body.serverId || body.server_id || '';
+    const targetServer = sdClient.pickServer(selectedServerId);
     sdClient.acquireServer(targetServer.id);
 
     const task = {
@@ -247,6 +249,7 @@ exports.handler = async function() {
                     parent_id: params.parent_id,
                     server_id: genResult.serverInfo?.id || params.serverId || params.server_id,
                     server_name: genResult.serverInfo?.name || '',
+                    server_select_id: selectedServerId,
                     theme: theme,
                     group_tag: groupTag,
                     clean_output: cleanOutput,
@@ -286,6 +289,7 @@ exports.handler = async function() {
                     parent_id: params.parent_id,
                     server_id: genResult.serverInfo?.id || params.serverId || params.server_id,
                     server_name: genResult.serverInfo?.name || '',
+                    server_select_id: selectedServerId,
                     theme: theme,
                     group_tag: groupTag,
                     clean_output: cleanOutput,

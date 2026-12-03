@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS images (
     parent_id INTEGER DEFAULT NULL,
     server_id TEXT DEFAULT '',
     server_name TEXT DEFAULT '',
+    server_select_id TEXT DEFAULT '', -- 生成画面で選んだサーバー選択肢（単体 ID または group:xxx）。再編集時の復元用。空の場合は server_id を使う
     theme TEXT DEFAULT '',
     group_tag TEXT DEFAULT '',
     clean_output INTEGER DEFAULT 0, -- クリーン出力 (0:オフ / 1:オン マゼンタ単色背景・影や特殊効果なし)

@@ -1890,6 +1890,7 @@
                                     parent_id: item.parent_id,
                                     server_id: item.server_id,
                                     server_name: item.server_name,
+                                    server_select_id: item.server_select_id || '',
                                     clean_output: !!item.clean_output,
                                     generation_time_ms: item.generation_time_ms
                                 }
@@ -1902,7 +1903,12 @@
                     const srvSelect = sdServerSelect;
                     const targetServerId = item.server_id || (currentServers[0] ? currentServers[0].id : '');
                     if (srvSelect) {
-                        if (Array.from(srvSelect.options).some(o => o.value === targetServerId)) {
+                        // 生成時にグループ等を選んでいた場合は、実際に生成したサーバーではなくその選択肢を優先して復元する
+                        // （グループが削除済みなど選択肢に無ければ、従来どおり実サーバーへフォールバック）
+                        const hasSelectId = item.server_select_id && Array.from(srvSelect.options).some(o => o.value === item.server_select_id);
+                        if (hasSelectId) {
+                            srvSelect.value = item.server_select_id;
+                        } else if (Array.from(srvSelect.options).some(o => o.value === targetServerId)) {
                             srvSelect.value = targetServerId;
                         } else if (currentServers[0]) {
                             srvSelect.value = currentServers[0].id;
@@ -2094,6 +2100,8 @@
             parent_id: meta.parent_id,
             server_id: meta.server_id || currentServer?.id || currentServerId,
             server_name: meta.server_name || currentServer?.name || '',
+            // 生成時に選んだサーバー選択肢（グループ指定を含む）。再編集時にそのまま復元する
+            server_select_id: meta.server_select_id || currentServerId,
             theme: currentTheme,
             group_tag: currentGroupTag,
             clean_output: meta.clean_output !== undefined ? !!meta.clean_output : !!cleanOutputCheck?.checked,
