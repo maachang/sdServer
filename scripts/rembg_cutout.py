@@ -70,23 +70,37 @@ def remove_edge_white_components(rgba):
 BORDER_WHITE_MIN = 235
 
 
+# 端とのつながりを判定する前に、白い領域を縮める幅（画像の短辺に対する比率。512px なら 8px）
+# ※ 白い服（画像371・214・213・352）は背景と境目で白がつながるため、縮めずに端からたどると服の白い部分まで消える。
+#   縮めて細い接触部を切ってから端につなげ、元の大きさへ戻すことで、服は残し広い白背景だけを除去する。
+#   既存10枚の実測: 0(現行)→1.3〜1.7% の消失が 5px で0.3〜0.7%、8px で0.2〜0.5% に減り、それ以外の画像は 0〜12px で結果が変わらなかった
+BORDER_WHITE_ERODE_RATIO = 8 / 512
+
+
 def remove_border_white_background(rgba, src_rgb):
     """元画像で、画像の端から「ほぼ白」だけでつながっている領域を背景として透明にする（クリーン出力のみ）
 
     モデルが白い背景を被写体と誤検出して不透明のまま残すことがある（画像263: 左上〜上辺・左辺の白）ため、
     クリーン出力の前提（白い単色背景）を使って、モデルの出力に関係なく確実に取り除く。
     端につながっていない白（被写体の内側の白い部分）は対象外。
+
+    白い被写体（白い服など）が背景と細くつながって一緒に消えないよう、白い領域を縮めてから端とのつながりを判定し、
+    その結果を白い領域の範囲内で元の大きさへ戻す。
     """
     whitish = src_rgb.min(axis=2) >= BORDER_WHITE_MIN
-    labels, n = ndimage.label(whitish)
+    r = max(1, round(min(whitish.shape) * BORDER_WHITE_ERODE_RATIO))
+    # 画像の端自体は縮めない（border_value=1）。端の白から判定を始めるため
+    core = ndimage.binary_erosion(whitish, iterations=r, border_value=1)
+    labels, n = ndimage.label(core)
     if n == 0:
         return rgba
     border = np.unique(np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1])))
     border = border[border != 0]
     if border.size == 0:
         return rgba
+    region = ndimage.binary_dilation(np.isin(labels, border), iterations=r, mask=whitish)
     rgba = rgba.copy()
-    rgba[np.isin(labels, border), 3] = 0
+    rgba[region, 3] = 0
     return rgba
 
 
