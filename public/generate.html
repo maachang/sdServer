@@ -2253,7 +2253,9 @@
             const json = await jhtml.api.post('/api/cutout', reqBody);
             if (!json.success) throw new Error(json.error || '不明なエラー');
             showDisplayedImage(json.imageDataUrl, json.base64Data, true);
-            showToast('背景を透過しました。OKで保存、キャンセルで透過前に戻せます', 'success');
+            showToast(json.whiteSubject
+                ? '背景を透過しました（白い被写体のため、白の自動除去を省略しました）。OKで保存、キャンセルで透過前に戻せます'
+                : '背景を透過しました。OKで保存、キャンセルで透過前に戻せます', 'success');
         } catch (keyErr) {
             console.error('Background removal error:', keyErr);
             showToast('背景の透過処理に失敗しました: ' + keyErr.message, 'error');

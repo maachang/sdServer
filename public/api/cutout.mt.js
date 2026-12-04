@@ -2,7 +2,7 @@
  * 背景の透過 API（AI 切り抜きモデル）
  * POST /api/cutout
  * body: { base64Data: "PNGのbase64", clean_output?: bool } または { id: 保存済み画像ID }
- * 戻り値: { success, base64Data, imageDataUrl }（背景を透過した PNG。保存はしない＝プレビュー用）
+ * 戻り値: { success, base64Data, imageDataUrl, whiteSubject }（背景を透過した PNG。保存はしない＝プレビュー用）
  */
 exports.handler = async function() {
     const fs = $require('fs');
@@ -54,11 +54,13 @@ exports.handler = async function() {
             return { success: false, error: 'base64Data または id を指定してください' };
         }
 
-        const outBuffer = await cutout.removeBackground(srcBuffer, cleanOutput);
-        const outBase64 = outBuffer.toString('base64');
+        const cutResult = await cutout.removeBackground(srcBuffer, cleanOutput);
+        const outBase64 = cutResult.buffer.toString('base64');
 
         return {
             success: true,
+            // 白い被写体と判定され、白の自動除去を省略した場合 true（画面でトースト表示する）
+            whiteSubject: cutResult.whiteSubject,
             base64Data: outBase64,
             imageDataUrl: `data:image/png;base64,${outBase64}`
         };

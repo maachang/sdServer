@@ -117,6 +117,21 @@ def remove_border_white_background(rgba, src_rgb):
     return rgba
 
 
+# 「白い被写体」とみなす基準: モデルが被写体とした画素のうち、白に近い画素(各チャンネル最小値がWHITE_SUBJECT_MIN以上)の割合
+# ※ 白い被写体（白い服・白い馬・白い花）は、色では白い背景と区別できず、白を背景として消す後処理が被写体まで消してしまう。
+#   モデル出力自体は正しいため、白い被写体と判定したら、その後処理を省略する（既存の実測: 白い被写体6枚は18.8〜59.9%、正常な画像は 0〜2.2%）
+WHITE_SUBJECT_MIN = 200
+WHITE_SUBJECT_RATIO = 0.10
+
+
+def is_white_subject(rgba, src_rgb):
+    """モデルが被写体とした部分に、白に近い画素が一定割合以上あるか（白い被写体か）を判定"""
+    subject = rgba[:, :, 3] > 16
+    if not subject.any():
+        return False
+    return (src_rgb.min(axis=2)[subject] >= WHITE_SUBJECT_MIN).mean() >= WHITE_SUBJECT_RATIO
+
+
 def main():
     parser = argparse.ArgumentParser(description="BiRefNet background removal")
     parser.add_argument("input", help="Path to input image")
@@ -135,6 +150,7 @@ def main():
             sys.stderr.write("ALREADY_TRANSPARENT\n")
             sys.exit(3)
 
+    load_heavy_modules()
     session = new_session(MODEL_NAME)
     rgb = src_img.convert('RGB')
     pad = max(0, args.pad)
@@ -150,12 +166,16 @@ def main():
 
     # 完全透明部の RGB を近傍の不透明色で埋める（縮小時に元の背景色が輪郭へ混ざるのを防ぐ）
     arr = np.array(out.convert('RGBA'))
-    load_heavy_modules()
     if pad > 0:
         # クリーン出力（白背景）の場合のみ、端につながる白い背景を確実に除去し、
         # さらに端に接する白い塊（背景の誤検出）を除去
-        arr = remove_border_white_background(arr, np.array(src_img.convert('RGB')))
-        arr = remove_edge_white_components(arr)
+        src_rgb = np.array(src_img.convert('RGB'))
+        if is_white_subject(arr, src_rgb):
+            # 白い被写体: 白を背景として消す後処理を省略し、モデル出力を使う（呼び出し側へ通知）
+            sys.stderr.write("WHITE_SUBJECT_MODE\n")
+        else:
+            arr = remove_border_white_background(arr, src_rgb)
+            arr = remove_edge_white_components(arr)
     out = Image.fromarray(bleed(remove_small_components(arr)))
     out.save(args.output, format='PNG')
 
