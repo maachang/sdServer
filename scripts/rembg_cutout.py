@@ -15,9 +15,22 @@ import sys
 import argparse
 import numpy as np
 from PIL import Image
-from scipy import ndimage
-from rembg import remove, new_session
-from bleed_transparent_rgb import bleed
+
+# 重いライブラリ（scipy / rembg / onnxruntime）は、透過済み画像の判定より後に読み込む（load_heavy_modules）。
+# 透過済みの画像を拒否するだけなのに、読み込みで数秒待たされてからエラーになるのを避けるため。
+ndimage = None
+remove = None
+new_session = None
+bleed = None
+
+
+def load_heavy_modules():
+    global ndimage, remove, new_session, bleed
+    from scipy import ndimage as _ndimage
+    from rembg import remove as _remove, new_session as _new_session
+    from bleed_transparent_rgb import bleed as _bleed
+    ndimage, remove, new_session, bleed = _ndimage, _remove, _new_session, _bleed
+
 
 MODEL_NAME = 'birefnet-general-lite'
 
@@ -137,6 +150,7 @@ def main():
 
     # 完全透明部の RGB を近傍の不透明色で埋める（縮小時に元の背景色が輪郭へ混ざるのを防ぐ）
     arr = np.array(out.convert('RGBA'))
+    load_heavy_modules()
     if pad > 0:
         # クリーン出力（白背景）の場合のみ、端につながる白い背景を確実に除去し、
         # さらに端に接する白い塊（背景の誤検出）を除去

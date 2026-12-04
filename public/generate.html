@@ -820,6 +820,8 @@
         { id: 'steampunk', name: 'スチームパンク (Steampunk)', icon: '⚙️', description: '真鍮歯車・蒸気機関・ヴィクトリア調レトロSF', prefix: 'masterpiece, best quality, steampunk style, brass gears, copper pipes, Victorian aesthetic', suffix: 'steam mist, intricate mechanical details, warm vintage lighting' }
     ];
     let lastGeneratedData = null; // 最新の生成結果キャッシュ
+    // 「背景を透過する」ボタンの通常表示（透過済み画像では無効化して別の文言にするため定数化）
+    const KEY_BTN_LABEL = '✂️ 背景を透過する';
 
     // 結果ツールバー（ボタン・保存状態）の高さに合わせて、プレビューカードの固定位置を下げる（重ならないように）
     const resultToolbarEl = jhtml.$('resultToolbar');
@@ -1896,6 +1898,14 @@
                                 }
                             };
                             updateKeyButtons();
+                            // 保存済み画像がすでに透過済みか判定し、透過済みなら「背景を透過する」ボタンを無効化する
+                            const loadedData = lastGeneratedData;
+                            detectTransparentImage(item.image_path).then((already) => {
+                                if (lastGeneratedData === loadedData && already) {
+                                    loadedData.alreadyTransparent = true;
+                                    updateKeyButtons();
+                                }
+                            });
                         }
                     }
 
@@ -2170,12 +2180,48 @@
         if (saveStatusBar) saveStatusBar.style.display = 'flex';
     }
 
+    // 画像がすでに透過済みか判定（サーバー側 scripts/rembg_cutout.py と同じ基準: アルファ128未満の画素が全体の0.5%以上）
+    //   ※ SD サーバーの出力は RGBA でも実際には不透明なことがあるため、アルファの有無ではなく透明画素の割合で判定する
+    function detectTransparentImage(url) {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+                try {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = img.naturalWidth;
+                    canvas.height = img.naturalHeight;
+                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                    ctx.drawImage(img, 0, 0);
+                    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                    let transparent = 0;
+                    for (let i = 3; i < data.length; i += 4) {
+                        if (data[i] < 128) transparent++;
+                    }
+                    resolve(transparent / (data.length / 4) >= 0.005);
+                } catch (e) {
+                    resolve(false); // 判定できない場合は従来どおり押せる（サーバー側で判定される）
+                }
+            };
+            img.onerror = () => resolve(false);
+            img.src = url;
+        });
+    }
+
     // 「透過する」「OK」「キャンセル」ボタンの表示切替（生成結果・保存済み画像のすべてで表示）
     function updateKeyButtons() {
         const enabled = !!(lastGeneratedData && lastGeneratedData.originalImageDataUrl);
         const keyed = !!(enabled && lastGeneratedData.keyed);
         const confirmed = !!(enabled && lastGeneratedData.confirmed);
-        if (keyBtn) keyBtn.style.display = (enabled && !keyed && !confirmed) ? 'inline-flex' : 'none';
+        if (keyBtn) {
+            keyBtn.style.display = (enabled && !keyed && !confirmed) ? 'inline-flex' : 'none';
+            // すでに透過済みの画像は、押してもサーバーで拒否されるため、無効化して理由を表示する
+            const already = !!(enabled && !keyed && lastGeneratedData.alreadyTransparent);
+            keyBtn.disabled = already;
+            keyBtn.textContent = already ? '✂️ すでに透過済みです' : KEY_BTN_LABEL;
+            keyBtn.title = already
+                ? 'この画像はすでに背景が透過されているため、再度透過できません'
+                : '背景を切り抜いて透明にした結果を確認します';
+        }
         if (keyOkBtn) keyOkBtn.style.display = (keyed && !confirmed) ? 'inline-flex' : 'none';
         if (unkeyBtn) unkeyBtn.style.display = (keyed && !confirmed) ? 'inline-flex' : 'none';
     }
