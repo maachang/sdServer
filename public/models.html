@@ -273,6 +273,17 @@
                     <input type="password" id="extApiKey" placeholder="不要な場合は空欄のままで構いません" />
                 </div>
 
+                <div class="form-group">
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                        <input type="checkbox" id="extDisableThinking" />
+                        <span>思考（thinking）モードを無効にする</span>
+                    </label>
+                    <div style="font-size: 12px; color: #6b7280; margin-top: 4px; line-height: 1.6;">
+                        ※ Qwen3 系以降など、思考モードを持つモデルを llama.cpp で使うとき用です。思考が出力トークン上限を使い切り、プロンプトが空・途中切れになるのを防ぎます。<br>
+                        リクエストに <code>chat_template_kwargs: {"enable_thinking": false}</code> を付けて送ります（思考モードを持たないモデルでは通常は無視されます）。
+                    </div>
+                </div>
+
                 <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px;">
                     <button type="button" id="extTestBtn" class="btn btn-secondary">🔍 接続テスト</button>
                     <button type="button" id="extSaveAndEnableBtn" class="btn btn-success">💾 設定保存 & 外部サーバーを有効化</button>
@@ -411,7 +422,7 @@
         loadingOverlay: overlay, overlayTitle, overlayFile, progressBarFill, progressPercent, progressMessage,
         statusAlert, activeProviderTitle, activeProviderDetail, deleteModal, deleteModalContainer,
         modelList: listEl, orphanCacheCard, orphanCacheList, localActivateHeader,
-        extEndpoint, extModel, extApiKey, extModelSelect, extFetchModelsBtn, extFetchNote, extTestBtn, extTestResult,
+        extEndpoint, extModel, extApiKey, extDisableThinking, extModelSelect, extFetchModelsBtn, extFetchNote, extTestBtn, extTestResult,
         extSaveAndEnableBtn, extSaveOnlyBtn,
         oaiApiKey, oaiModelSelect, oaiCustomModel, oaiFetchModelsBtn, oaiTestBtn, oaiTestResult,
         oaiSaveAndEnableBtn, oaiSaveOnlyBtn,
@@ -420,7 +431,7 @@
         'loadingOverlay', 'overlayTitle', 'overlayFile', 'progressBarFill', 'progressPercent', 'progressMessage',
         'statusAlert', 'activeProviderTitle', 'activeProviderDetail', 'deleteModal', 'deleteModalContainer',
         'modelList', 'orphanCacheCard', 'orphanCacheList', 'localActivateHeader',
-        'extEndpoint', 'extModel', 'extApiKey', 'extModelSelect', 'extFetchModelsBtn', 'extFetchNote', 'extTestBtn', 'extTestResult',
+        'extEndpoint', 'extModel', 'extApiKey', 'extDisableThinking', 'extModelSelect', 'extFetchModelsBtn', 'extFetchNote', 'extTestBtn', 'extTestResult',
         'extSaveAndEnableBtn', 'extSaveOnlyBtn',
         'oaiApiKey', 'oaiModelSelect', 'oaiCustomModel', 'oaiFetchModelsBtn', 'oaiTestBtn', 'oaiTestResult',
         'oaiSaveAndEnableBtn', 'oaiSaveOnlyBtn',
@@ -559,6 +570,7 @@
                 if (extEndpoint) extEndpoint.value = external.endpoint || 'http://localhost:8080/v1';
                 if (extModel) extModel.value = external.model || 'default';
                 if (extApiKey) extApiKey.value = external.apiKey || '';
+                if (extDisableThinking) extDisableThinking.checked = !!external.disableThinking;
             }
 
             if (openai) {
@@ -736,9 +748,10 @@
         const endpoint = extEndpoint?.value.trim() || '';
         const model = extModel?.value.trim() || 'default';
         const apiKey = extApiKey?.value.trim() || '';
+        const disableThinking = !!extDisableThinking?.checked;
         if (!endpoint) { showToast('エンドポイント URL を入力してください', 'warning'); return; }
         try {
-            const json = await jhtml.api.post('/api/models?action=saveExternal', { endpoint, model, apiKey });
+            const json = await jhtml.api.post('/api/models?action=saveExternal', { endpoint, model, apiKey, disableThinking });
             if (!json.success) { showAlert(`保存失敗: ${json.error}`, true); return; }
             if (enable) {
                 await jhtml.api.post('/api/models?action=switchProvider', { provider: 'external' });

@@ -299,6 +299,14 @@ maachang の `*.mt.js` / `*.mt.html` (JHTML) / `filter.mt.js` 内では以下の
 - `applyThemeToPrompt(prompt, negativePrompt, themeId, modelType)`:
   - 直訳モードや標準生成時にも、指定テーマに沿ったプレフィックス・サフィックス・推奨ネガティブプロンプトを合成・修飾。
 
+## 5.1 外部 LLM サーバー設定 (`conf/localLlm.json` の `external`)
+
+- `endpoint` / `model` / `apiKey`: OpenAI 互換 API（llama.cpp server 等）への接続。画面は `/models.html` の「外部LLMサーバー」タブ。
+- `disableThinking`（真偽。画面にチェックボックスあり）: `true` のとき、リクエストに `chat_template_kwargs: {"enable_thinking": false}` を付けて思考（thinking）モードを無効にする。**思考モードを持つモデル（Qwen3 系以降。実測: Qwen4-35B-A3B）は、思考が `max_tokens` を使い切って応答が空・途中切れになる**（実測で18件中7件が途切れ・2件が空）。思考を切ると正常（18/18）。思考が `max_tokens` を使い切って本文が空のときは、原因が分かるエラーにする（`runChatCompletion`）。
+- `temperature`（数値。**設定ファイルのみ・画面に項目なし**）/ `seed`（整数。同上）: 指定すると、呼び出し側の温度（通常 0.1）より優先してリクエストに付ける。未指定なら従来どおり。画面から保存し直しても値は維持される。実測（9件×2回、被写体描写の語の一致率）: 温度0.1・seedなし 0.48 → 温度0＋seed固定 0.80（Qwen3.6）。ただし完全一致は2/9で、llama.cpp 側の揺れは残る。Qwen4 は 0.52 → 0.55 とほぼ改善しない。
+- モデル替えによる出力差の実測（Qwen3.6-35B-A3B と Qwen4-35B-A3B-Uncensored、思考OFF、温度0＋seed固定）: 被写体描写の語の一致率は 0.27 で、同じモデルの再実行（0.5〜0.8）より低い。画像でも、被写体の解釈・衣装の色・構図・全身か否かが変わる。比較の試験環境は `.claudeWork/llmCompare/`（Git 管理外）。
+- 注意: `192.168.0.233:8080` は、SD サーバー設定（z-image(233) など）と LLM（Qwen4）で同じアドレスを指す場合がある。同時には使えない。
+
 ## 6. 履歴管理とデータ整合性 (`lib/imageModel.js`)
 
 - SQLite `images` テーブルに `server_id`, `server_name`, `theme` を保存。
