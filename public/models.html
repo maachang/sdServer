@@ -279,7 +279,8 @@
                         <span>思考（thinking）モードを無効にする</span>
                     </label>
                     <div style="font-size: 12px; color: #6b7280; margin-top: 4px; line-height: 1.6;">
-                        ※ Qwen3 系以降など、思考モードを持つモデルを llama.cpp で使うとき用です。思考が出力トークン上限を使い切り、プロンプトが空・途中切れになるのを防ぎます。<br>
+                        ※ <strong>Qwen4 など思考モデルでは必ずオン</strong>にしてください（オフのままだと、プロンプトが空・途中切れになります）。<br>
+                        Qwen3 系以降など、思考モードを持つモデルを llama.cpp で使うとき用です。思考が出力トークン上限を使い切り、プロンプトが空・途中切れになるのを防ぎます。<br>
                         リクエストに <code>chat_template_kwargs: {"enable_thinking": false}</code> を付けて送ります（思考モードを持たないモデルでは通常は無視されます）。
                     </div>
                 </div>
