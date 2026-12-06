@@ -122,6 +122,8 @@ def remove_border_white_background(rgba, src_rgb):
 #   モデル出力自体は正しいため、白い被写体と判定したら、その後処理を省略する（既存の実測: 白い被写体6枚は18.8〜59.9%、正常な画像は 0〜2.2%）
 WHITE_SUBJECT_MIN = 200
 WHITE_SUBJECT_RATIO = 0.10
+# 白い被写体のとき、余白を何倍にして再実行するか（短辺の20% → 30%）
+WHITE_SUBJECT_PAD_SCALE = 1.5
 
 
 def is_white_subject(rgba, src_rgb):
@@ -154,15 +156,20 @@ def main():
     session = new_session(MODEL_NAME)
     rgb = src_img.convert('RGB')
     pad = max(0, args.pad)
-    if pad > 0:
-        # 四方に白の余白を足してから処理する（被写体が画像の端まで続くと、モデルが輪郭を捉えられず誤って透過するため）
-        padded = Image.new('RGB', (rgb.width + pad * 2, rgb.height + pad * 2), (255, 255, 255))
-        padded.paste(rgb, (pad, pad))
-        rgb = padded
-    out = remove(rgb, session=session)
-    if pad > 0:
-        # 足した余白を取り除いて元の大きさに戻す
-        out = out.crop((pad, pad, out.width - pad, out.height - pad))
+
+    def run_model(pad_px):
+        img = rgb
+        if pad_px > 0:
+            # 四方に白の余白を足してから処理する（被写体が画像の端まで続くと、モデルが輪郭を捉えられず誤って透過するため）
+            img = Image.new('RGB', (rgb.width + pad_px * 2, rgb.height + pad_px * 2), (255, 255, 255))
+            img.paste(rgb, (pad_px, pad_px))
+        res = remove(img, session=session)
+        if pad_px > 0:
+            # 足した余白を取り除いて元の大きさに戻す
+            res = res.crop((pad_px, pad_px, res.width - pad_px, res.height - pad_px))
+        return res
+
+    out = run_model(pad)
 
     # 完全透明部の RGB を近傍の不透明色で埋める（縮小時に元の背景色が輪郭へ混ざるのを防ぐ）
     arr = np.array(out.convert('RGBA'))
@@ -173,6 +180,9 @@ def main():
         if is_white_subject(arr, src_rgb):
             # 白い被写体: 白を背景として消す後処理を省略し、モデル出力を使う（呼び出し側へ通知）
             sys.stderr.write("WHITE_SUBJECT_MODE\n")
+            # 白い被写体は白背景と溶け合ってモデルが欠けた出力を返しやすく、余白幅でも結果が変わる（画像668: 短辺の20%で白目が欠け、30%で正常）。
+            # そのため余白を広げて再実行し、その結果を使う
+            arr = np.array(run_model(round(pad * WHITE_SUBJECT_PAD_SCALE)).convert('RGBA'))
         else:
             arr = remove_border_white_background(arr, src_rgb)
             arr = remove_edge_white_components(arr)
