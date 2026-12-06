@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS images (
     cfg_scale REAL DEFAULT 7.0,
     seed INTEGER DEFAULT -1,
     sampler_name TEXT DEFAULT 'euler_a',
-    image_path TEXT NOT NULL,
+    image_path TEXT NOT NULL, -- 画像の保存先。空文字は「仮登録」（画像未生成。生成して保存すると同じレコードに画像が付く）
     parent_id INTEGER DEFAULT NULL,
     server_id TEXT DEFAULT '',
     server_name TEXT DEFAULT '',

@@ -384,6 +384,7 @@
             <!-- 生成実行・中断ボタン（最上部スティッキー固定） -->
             <div style="position: sticky; top: 70px; z-index: 20; background: #ffffff; padding: 12px 0; margin-top: -12px; margin-bottom: 16px; border-bottom: 1px solid #f1f5f9; display: flex; gap: 12px; align-items: center; box-shadow: 0 4px 6px -4px rgba(0, 0, 0, 0.05);">
                 <button type="submit" id="submitBtn" class="btn btn-primary" style="flex: 1; font-size: 15px; padding: 12px 16px; font-weight: 700;">✨ 画像を生成する</button>
+                <button type="button" id="draftBtn" class="btn btn-secondary" style="padding: 12px 16px; font-weight: 700; white-space: nowrap;" title="画像は作らず、今の入力内容だけを履歴に仮登録します（後から開いて生成できます）">📝 仮登録</button>
                 <button type="button" id="cancelBtn" class="btn btn-danger" style="display: none; padding: 12px 16px; font-weight: 700;">🛑 中断する</button>
             </div>
 
@@ -796,6 +797,8 @@
 <script>
     const urlParams = new URLSearchParams(window.location.search);
     let currentEditId = urlParams.get('id') ? parseInt(urlParams.get('id'), 10) : null;
+    // 仮登録（画像なし）の編集中かどうか。画像を生成して保存すると同じレコードに画像が付き、false になる
+    let currentIsDraft = false;
 
     let currentAbortController = null;
     let currentTaskId = null;
@@ -850,7 +853,7 @@
         groupTagSelect, newGroupTagInput, editGroupTagSaveBtn, groupTagSaveStatus, groupTagHelpText,
         translatedPromptRow, translatedPromptLabel, elapsedTimer, saveStatusBar, saveStatusText, manualSaveBtn,
         editAlert, pageModeBadge, keyBtn, keyOkBtn, unkeyBtn,
-        titleInput, titleSaveStatus, editTitleSaveBtn, aiTitleBtn
+        titleInput, titleSaveStatus, editTitleSaveBtn, aiTitleBtn, draftBtn
     } = jhtml.refs(
         'translationOverlay', 'translationOverlayDesc', 'saveConfirmModal',
         'translationTimer',
@@ -867,7 +870,7 @@
         'groupTagSelect', 'newGroupTagInput', 'editGroupTagSaveBtn', 'groupTagSaveStatus', 'groupTagHelpText',
         'translatedPromptRow', 'translatedPromptLabel', 'elapsedTimer', 'saveStatusBar', 'saveStatusText', 'manualSaveBtn',
         'editAlert', 'pageModeBadge', 'keyBtn', 'keyOkBtn', 'unkeyBtn',
-        'titleInput', 'titleSaveStatus', 'editTitleSaveBtn', 'aiTitleBtn'
+        'titleInput', 'titleSaveStatus', 'editTitleSaveBtn', 'aiTitleBtn', 'draftBtn'
     );
 
     let translationTimerInterval = null;
@@ -1851,6 +1854,11 @@
                     if (item.title && pageModeBadge) {
                         pageModeBadge.textContent = `画像編集 #${currentEditId}「${item.title}」`;
                     }
+                    // 仮登録（画像なし）: バッジで明示し、「仮登録」ボタンは更新として動く
+                    currentIsDraft = !!item.is_draft;
+                    if (currentIsDraft && pageModeBadge) {
+                        pageModeBadge.textContent = `📝 仮登録 #${currentEditId}` + (item.title ? `「${item.title}」` : '');
+                    }
 
                     if (item.image_path) {
                         if (resultImage) {
@@ -2083,6 +2091,60 @@
 
     jhtml.on(window, 'pagehide', handleUnloadCancel);
 
+    // 仮登録: 画像は作らず、今の入力内容だけを履歴に登録（編集中の仮登録は更新）
+    jhtml.on(draftBtn, 'click', async () => {
+        const fData = jhtml.form('#generateForm');
+        const promptText = (fData.prompt || '').trim();
+        if (!promptText) {
+            showToast('プロンプトを入力してください', 'error');
+            return;
+        }
+        const serverSelectId = fData.sdServerSelect || '';
+        const server = findServerOrGroup(serverSelectId);
+        const payload = {
+            id: currentEditId && currentIsDraft ? parseInt(currentEditId, 10) : null,
+            title: (titleInput?.value || '').trim(),
+            prompt: promptText,
+            negative_prompt: (fData.negativePrompt || '').trim(),
+            width: fData.width || 512,
+            height: fData.height || 512,
+            steps: fData.steps || 20,
+            cfg_scale: fData.cfgScale !== null && fData.cfgScale !== undefined ? fData.cfgScale : 7.0,
+            seed: fData.seed !== null && fData.seed !== undefined ? fData.seed : -1,
+            sampler_name: fData.sampler || 'euler_a',
+            theme: fData.themeSelect || '',
+            group_tag: getEffectiveGroupTag(),
+            clean_output: !!fData.cleanOutputCheck,
+            server_id: server?.id || serverSelectId,
+            server_name: server?.name || '',
+            server_select_id: serverSelectId
+        };
+        draftBtn.disabled = true;
+        try {
+            const json = await jhtml.api.post('/api/draft', payload);
+            if (json.success && json.data) {
+                const wasUpdate = !!payload.id;
+                currentEditId = json.data.id;
+                currentIsDraft = true;
+                const newUrl = new URL(window.location.href);
+                newUrl.searchParams.set('id', json.data.id);
+                newUrl.searchParams.delete('mode');
+                window.history.replaceState(null, '', newUrl.toString());
+                if (pageModeBadge) pageModeBadge.textContent = `📝 仮登録 #${json.data.id}` + (json.data.title ? `「${json.data.title}」` : '');
+                if (editAlert) jhtml.show(editAlert);
+                if (parentIdInput) parentIdInput.value = json.data.id;
+                updateGroupTagModeUI();
+                showToast(wasUpdate ? '仮登録を更新しました' : '仮登録しました（ギャラリーに表示されます）', 'success');
+            } else {
+                showToast('仮登録に失敗しました: ' + (json.errors ? json.errors.map(e => e.message).join(' ') : (json.error || '不明なエラー')), 'error');
+            }
+        } catch (e) {
+            showToast('通信エラー: ' + e.message, 'error');
+        } finally {
+            draftBtn.disabled = false;
+        }
+    });
+
     // サーバーへ画像保存リクエスト
     async function saveImageToServer() {
         if (!lastGeneratedData || !lastGeneratedData.base64Data) return;
@@ -2126,6 +2188,7 @@
             if (json.success && json.data) {
                 lastGeneratedData.saved = true;
                 lastGeneratedData.data = json.data;
+                currentIsDraft = false;
                 
                 const savedId = json.data.id;
                 const wasEdit = !!currentEditId;

@@ -588,7 +588,14 @@
 <script type="text/jhtml" id="tpl-card">
     <div class="card" data-id="${id}">
         <div class="card-img-wrap">
-            <img src="${image_path}" alt="generated" class="card-img" data-action="preview" data-src="${image_path}" loading="lazy" />
+            <% if (is_draft) { %>
+                <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #92400e; background: #fffbeb;">
+                    <span style="font-size: 32px;">📝</span>
+                    <span style="font-size: 13px; font-weight: 700;">仮登録（画像未生成）</span>
+                </div>
+            <% } else { %>
+                <img src="${image_path}" alt="generated" class="card-img" data-action="preview" data-src="${image_path}" loading="lazy" />
+            <% } %>
         </div>
         <div class="card-body">
             <% if (title) { %>
@@ -599,6 +606,9 @@
                 <div class="card-sub-prompt" title="英訳: ${translated_prompt}">🌐 ${translated_prompt}</div>
             <% } %>
             <div class="card-meta">
+                <% if (is_draft) { %>
+                    <span class="badge" style="background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; font-weight: 700;">📝 仮登録</span>
+                <% } %>
                 <% if (groupTagLabel) { %>
                     <span class="badge" style="background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; font-weight: 600;" title="グループ: ${groupTagLabel}">🏷️ ${groupTagLabel}</span>
                 <% } %>
